@@ -64,6 +64,11 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Install ELF audit tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file binutils
+
       - name: Package and audit Box86 executable
         shell: bash
         run: |
@@ -72,17 +77,26 @@ jobs:
           test -s build/box86-artifact/box86-arm32
           cp build/box86-artifact/box86-arm32 app/src/main/jniLibs/armeabi-v7a/libbox86.so
           BOX86=app/src/main/jniLibs/armeabi-v7a/libbox86.so
-          file "$BOX86" | tee build/reports/box86-file.txt
+          {
+            echo "=== File identification ==="
+            command -v file
+            file "$BOX86"
+            echo
+            echo "=== ELF header ==="
+            command -v readelf
+            readelf --version | head -n 1
+            readelf -h "$BOX86"
+          } 2>&1 | tee build/reports/box86-elf-audit.log
+
           readelf -h "$BOX86" > build/reports/box86-elf-header.txt
-          cat build/reports/box86-elf-header.txt
-          if ! grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt; then
-            echo "::error::Box86 artifact is not ELF32; see build/reports/box86-elf-header.txt"
+          grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt || {
+            echo "::error::ELF class check failed. Full diagnostic: build/reports/box86-elf-audit.log"
             exit 1
-          fi
-          if ! grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt; then
-            echo "::error::Box86 artifact is not for 32-bit ARM; see build/reports/box86-elf-header.txt"
+          }
+          grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt || {
+            echo "::error::ARM machine check failed. Full diagnostic: build/reports/box86-elf-audit.log"
             exit 1
-          fi
+          }
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
