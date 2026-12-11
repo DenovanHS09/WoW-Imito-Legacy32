@@ -85,7 +85,23 @@ jobs:
           if remaining:
               raise SystemExit(f"Non-portable float math calls remain in: {remaining}")
 
-          print(f"Bionic math compatibility applied across {len(changed_files)} source files: {totals}")
+          # SHT_CHECKSUM is a standard ELF section type absent from some Android elf.h headers.
+          # Box86 uses it only to label a section in diagnostic output.
+          elf_dump = source_root / "elfs/elfload_dump.c"
+          dump_text = elf_dump.read_text()
+          elf_include = "#include <elf.h>"
+          fallback = (
+              "#ifndef SHT_CHECKSUM\\n"
+              "#define SHT_CHECKSUM 0x6ffffff8\\n"
+              "#endif"
+          )
+          if "SHT_CHECKSUM" not in dump_text.split(elf_include, 1)[0]:
+              if dump_text.count(elf_include) != 1:
+                  raise SystemExit("Could not locate the unique elf.h include in elfload_dump.c")
+              dump_text = dump_text.replace(elf_include, elf_include + "\\n\\n" + fallback, 1)
+              elf_dump.write_text(dump_text)
+
+          print(f"Bionic math compatibility applied across {len(changed_files)} source files: {totals}; guarded ELF SHT_CHECKSUM fallback applied.")
           PY
           grep -nE "isinf\(EX->f|isnan\(EX->f" build/box86/src/emu/x86run0f.c
 
