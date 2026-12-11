@@ -72,31 +72,44 @@ jobs:
       - name: Package and audit Box86 executable
         shell: bash
         run: |
-          set -euo pipefail
+          set +e
           mkdir -p app/src/main/jniLibs/armeabi-v7a build/reports
-          test -s build/box86-artifact/box86-arm32
-          cp build/box86-artifact/box86-arm32 app/src/main/jniLibs/armeabi-v7a/libbox86.so
+          echo "=== Artifact inspection ==="
+          ls -la build/box86-artifact
           BOX86=app/src/main/jniLibs/armeabi-v7a/libbox86.so
-          {
-            echo "=== File identification ==="
-            command -v file
-            file "$BOX86"
-            echo
-            echo "=== ELF header ==="
-            command -v readelf
-            readelf --version | head -n 1
-            readelf -h "$BOX86"
-          } 2>&1 | tee build/reports/box86-elf-audit.log
-
-          readelf -h "$BOX86" > build/reports/box86-elf-header.txt
-          grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt || {
-            echo "::error::ELF class check failed. Full diagnostic: build/reports/box86-elf-audit.log"
+          test -s build/box86-artifact/box86-arm32
+          echo "artifact_test_exit=$?"
+          cp build/box86-artifact/box86-arm32 "$BOX86"
+          echo "copy_exit=$?"
+          ls -l "$BOX86"
+          echo "file command:"
+          command -v file
+          echo "file_lookup_exit=$?"
+          file "$BOX86"
+          echo "file_exit=$?"
+          echo "readelf command:"
+          command -v readelf
+          echo "readelf_lookup_exit=$?"
+          readelf --version
+          echo "readelf_version_exit=$?"
+          readelf -h "$BOX86" > build/reports/box86-elf-header.txt 2> build/reports/readelf-error.txt
+          READELF_STATUS=$?
+          echo "readelf_header_exit=$READELF_STATUS"
+          cat build/reports/box86-elf-header.txt
+          cat build/reports/readelf-error.txt
+          CLASS_OK=1
+          MACHINE_OK=1
+          grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt
+          CLASS_STATUS=$?
+          grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt
+          MACHINE_STATUS=$?
+          echo "elf32_check_exit=$CLASS_STATUS"
+          echo "arm_check_exit=$MACHINE_STATUS"
+          if [ "$READELF_STATUS" -ne 0 ] || [ "$CLASS_STATUS" -ne 0 ] || [ "$MACHINE_STATUS" -ne 0 ]; then
+            echo "::error::ELF audit failed; inspect the diagnostics above."
             exit 1
-          }
-          grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt || {
-            echo "::error::ARM machine check failed. Full diagnostic: build/reports/box86-elf-audit.log"
-            exit 1
-          }
+          fi
+          echo "Box86 ELF32 ARM audit passed."
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
