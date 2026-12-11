@@ -41,19 +41,23 @@ ELF32 and ARM and uploads the executable plus build logs.
 
 ## Android Bionic compatibility adjustment
 
-The first compile attempt reached Box86 source compilation and exposed a
-Bionic portability issue: upstream `src/emu/x86run0f.c` calls `isinff()`,
-which is not declared by the Android NDK math headers used in this probe.
-The workflow applies a narrowly scoped, CI-local source adjustment: it removes
-the upstream `extern int isinff(float)` declaration and changes all three
-`isinff()` calls to `isinf()`. It verifies the expected declaration and
-exactly three call sites before writing the modified source. The generic
-`isinf` interface accepts the float argument through the standard arithmetic
-conversion and preserves the infinity check.
+The upstream revision used by this probe places both
+`extern int isinff(float)` and `extern int isnanf(float)` declarations inside
+a `TERMUX` conditional block, and uses each function at three call sites.
+Those Termux-specific declarations are not suitable for the Android NDK/Bionic
+target. The workflow now removes that exact conditional declaration block and
+maps the three `isinff()` calls to `isinf()` and the three `isnanf()` calls
+to `isnan()`. It checks the expected block and exact call counts before
+writing the CI-local source adjustment.
 
-This is a probe workaround only: it does not modify the upstream repository
-or commit a patch to the vendored source. The next build must verify whether
-additional Bionic incompatibilities remain.
+The previous attempt failed because its check expected a standalone
+`isinff` declaration, while the current upstream source groups both
+declarations under `#ifdef TERMUX`. This was a failure in the probe's
+adaptation script, not a compiler result.
+
+This workaround does not modify the upstream repository or commit a patch to
+the upstream source. The next build must verify whether additional Bionic
+incompatibilities remain.
 
 ## Interpretation
 
