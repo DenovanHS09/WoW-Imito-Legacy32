@@ -1,0 +1,249 @@
+name: Android Device ABI Diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/device-abi-diagnostic
+    paths:
+      - '.github/workflows/android-device-abi-diagnostic.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-diagnostic:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Generate standalone ABI diagnostic app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/device-abi-diagnostic"
+          mkdir -p "$APP/app/src/main/java/com/imito/legacy32/diagnostic"
+
+          cat > "$APP/settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "Legacy32DeviceDiagnostic"
+          include(":app")
+          EOF
+
+          cat > "$APP/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.4.2' apply false
+          }
+          EOF
+
+          cat > "$APP/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+          cat > "$APP/app/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.imito.legacy32.diagnostic'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.imito.legacy32.diagnostic'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
+          EOF
+
+          cat > "$APP/app/src/main/AndroidManifest.xml" <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="false"
+                  android:label="Legacy32 ABI Diagnostic"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity
+                      android:name="com.imito.legacy32.diagnostic.MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > "$APP/app/src/main/java/com/imito/legacy32/diagnostic/MainActivity.java" <<'EOF'
+          package com.imito.legacy32.diagnostic;
+
+          import android.app.Activity;
+          import android.app.ActivityManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Process;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+
+          import java.util.Locale;
+
+          public class MainActivity extends Activity {
+              private StringBuilder report;
+
+              private void line(String label, String value) {
+                  report.append(label).append(": ")
+                        .append(value == null || value.isEmpty() ? "(no informado)" : value)
+                        .append("\n");
+              }
+
+              private String list(String[] values) {
+                  if (values == null || values.length == 0) return "(ninguno)";
+                  StringBuilder out = new StringBuilder();
+                  for (int i = 0; i < values.length; i++) {
+                      if (i > 0) out.append(", ");
+                      out.append(values[i]);
+                  }
+                  return out.toString();
+              }
+
+              @Override
+              public void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  report = new StringBuilder();
+                  report.append("WOW-IMITO LEGACY32\n");
+                  report.append("DIAGNOSTICO DE ARQUITECTURA ANDROID\n");
+                  report.append("====================================\n\n");
+
+                  line("Fabricante", Build.MANUFACTURER);
+                  line("Modelo", Build.MODEL);
+                  line("Dispositivo", Build.DEVICE);
+                  line("Hardware", Build.HARDWARE);
+                  line("Producto", Build.PRODUCT);
+                  line("Version Android", Build.VERSION.RELEASE);
+                  line("API Android", String.valueOf(Build.VERSION.SDK_INT));
+                  line("ABI preferida", Build.CPU_ABI);
+                  line("ABI secundaria", Build.CPU_ABI2);
+                  line("ABIs soportadas (ordenadas)", list(Build.SUPPORTED_ABIS));
+                  line("ABIs de 32 bits", list(Build.SUPPORTED_32_BIT_ABIS));
+                  line("ABIs de 64 bits", list(Build.SUPPORTED_64_BIT_ABIS));
+                  line("Proceso de esta app", Process.is64Bit() ? "64 bits" : "32 bits");
+
+                  report.append("\n--- RESULTADO PARA LEGACY32 ---\n");
+                  boolean arm32 = contains(Build.SUPPORTED_32_BIT_ABIS, "armeabi-v7a");
+                  boolean arm64 = contains(Build.SUPPORTED_64_BIT_ABIS, "arm64-v8a");
+                  line("Soporte del sistema para armeabi-v7a", arm32 ? "SI" : "NO");
+                  line("Soporte del sistema para arm64-v8a", arm64 ? "SI" : "NO");
+                  line("Conclusión preliminar",
+                      arm32
+                        ? "El sistema declara soporte ARM32; se puede probar el APK ARM32."
+                        : "El sistema no declara armeabi-v7a; un APK exclusivamente ARM32 probablemente no podrá instalarse.");
+
+                  ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                  if (manager != null) {
+                      ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+                      manager.getMemoryInfo(memory);
+                      line("RAM total (aprox.)", String.format(Locale.US, "%.2f GB",
+                          memory.totalMem / 1073741824.0));
+                      line("RAM disponible al ejecutar", String.format(Locale.US, "%.2f GB",
+                          memory.availMem / 1073741824.0));
+                      line("Modo de memoria baja", memory.lowMemory ? "SI" : "NO");
+                  }
+
+                  TextView text = new TextView(this);
+                  text.setText(report.toString());
+                  text.setTextSize(14);
+                  text.setTextIsSelectable(true);
+                  text.setPadding(24, 24, 24, 24);
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(text);
+                  setContentView(scroll);
+              }
+
+              private boolean contains(String[] values, String expected) {
+                  if (values == null) return false;
+                  for (String value : values) {
+                      if (expected.equals(value)) return true;
+                  }
+                  return false;
+              }
+          }
+          EOF
+
+      - name: Build universal diagnostic APK
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            https://services.gradle.org/distributions/gradle-8.6-bin.zip \
+            -o /tmp/gradle-8.6-bin.zip
+          unzip -q /tmp/gradle-8.6-bin.zip -d /tmp
+          /tmp/gradle-8.6/bin/gradle \
+            -p build/device-abi-diagnostic \
+            --no-daemon --stacktrace assembleDebug
+
+      - name: Verify diagnostic APK is architecture-neutral
+        run: |
+          set -euo pipefail
+          APK="build/device-abi-diagnostic/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          echo "APK package:"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 4
+          echo "Native library entries (must be absent):"
+          if unzip -l "$APK" | grep -E 'lib/[^/]+/.*\.so$'; then
+            echo "::error::Diagnostic APK unexpectedly contains native libraries"
+            exit 1
+          else
+            echo "[OK] No native libraries; APK is not restricted to ARM32."
+          fi
+          mkdir -p build/device-abi-artifact
+          cp "$APK" build/device-abi-artifact/Legacy32-Device-ABI-Diagnostic.apk
+          sha256sum "$APK" > build/device-abi-artifact/SHA256SUMS.txt
+          cat > build/device-abi-artifact/INSTRUCTIONS.txt <<'EOF'
+          Instala Legacy32-Device-ABI-Diagnostic.apk en el telefono Android.
+          Abre la aplicacion y envia una captura de toda la pantalla o copia el texto.
+          No requiere Termux, root ni permisos especiales.
+          Esta app solo consulta datos publicos de arquitectura y memoria del sistema.
+          EOF
+
+      - name: Upload device diagnostic APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: legacy32-device-abi-diagnostic
+          path: build/device-abi-artifact/
+          if-no-files-found: error
+          retention-days: 14
