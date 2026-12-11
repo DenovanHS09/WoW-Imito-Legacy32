@@ -44,44 +44,48 @@ jobs:
           from pathlib import Path
           import re
 
-          source = Path("build/box86/src/emu/x86run0f.c")
+          source_root = Path("build/box86/src")
+          source = source_root / "emu/x86run0f.c"
           text = source.read_text()
 
-          # Remove the exact conditional declarations, tolerating LF/CRLF and indentation.
+          # Remove the exact Termux-only declarations, accepting LF and CRLF.
           pattern = (
-              r"(?m)^#ifdef TERMUX\r?\n"
-              r"[ \t]*extern int isinff\(float\);\r?\n"
-              r"[ \t]*extern int isnanf\(float\);\r?\n"
-              r"#endif[ \t]*(?:\r?\n)?"
+              r"(?m)^#ifdef TERMUX\\r?\\n"
+              r"[ \\t]*extern int isinff\\(float\\);\\r?\\n"
+              r"[ \\t]*extern int isnanf\\(float\\);\\r?\\n"
+              r"#endif[ \\t]*(?:\\r?\\n)?"
           )
           text, removed = re.subn(pattern, "", text, count=1)
           if removed != 1:
               raise SystemExit("Could not uniquely remove the upstream TERMUX math declaration block")
-
-          for old, new, expected in (("isinff(", "isinf(", 3), ("isnanf(", "isnan(", 3)):
-              count = text.count(old)
-              if count != expected:
-                  raise SystemExit(f"Expected {expected} {old} call sites after declaration removal; found {count}")
-              text = text.replace(old, new)
-
-          if "isinff" in text or "isnanf" in text:
-              raise SystemExit("Non-portable float math names remain after compatibility patch")
-
           source.write_text(text)
 
-          # The same upstream math extensions also occur in x86run660f.c.
-          second_source = Path("build/box86/src/emu/x86run660f.c")
-          second_text = second_source.read_text()
-          for old, new, expected in (("isinff(", "isinf(", 2), ("isnanf(", "isnan(", 2)):
-              count = second_text.count(old)
-              if count != expected:
-                  raise SystemExit(f"Expected {expected} {old} call site(s) in x86run660f.c; found {count}")
-              second_text = second_text.replace(old, new)
-          if "isinff" in second_text or "isnanf" in second_text:
-              raise SystemExit("Non-portable float math names remain in x86run660f.c")
-          second_source.write_text(second_text)
+          totals = {"isinff": 0, "isnanf": 0}
+          changed_files = []
+          for path in source_root.rglob("*"):
+              if not path.is_file() or path.suffix not in {".c", ".h"}:
+                  continue
+              content = path.read_text()
+              original = content
+              for old, new in (("isinff", "isinf"), ("isnanf", "isnan")):
+                  content, count = re.subn(r"\\b" + old + r"(?=\\s*\\()", new, content)
+                  totals[old] += count
+              if content != original:
+                  path.write_text(content)
+                  changed_files.append(str(path))
 
-          print("Bionic compatibility adjustment applied: TERMUX declarations removed; all ten isinf/isnan call sites adapted across x86run0f.c and x86run660f.c.")
+          if not totals["isinff"] or not totals["isnanf"]:
+              raise SystemExit(f"Expected both non-portable math functions in upstream source; found {totals}")
+          remaining = []
+          for path in source_root.rglob("*"):
+              if path.is_file() and path.suffix in {".c", ".h"}:
+                  content = path.read_text()
+                  if re.search(r"\\b(?:isinff|isnanf)\\s*\\(", content):
+                      remaining.append(str(path))
+          if remaining:
+              raise SystemExit(f"Non-portable float math calls remain in: {remaining}")
+
+          print(f"Bionic math compatibility applied across {len(changed_files)} source files: {totals}")
           PY
           grep -nE "isinf\(EX->f|isnan\(EX->f" build/box86/src/emu/x86run0f.c
 
