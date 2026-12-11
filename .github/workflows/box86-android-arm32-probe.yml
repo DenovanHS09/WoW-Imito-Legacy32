@@ -72,7 +72,7 @@ jobs:
           # The same upstream math extensions also occur in x86run660f.c.
           second_source = Path("build/box86/src/emu/x86run660f.c")
           second_text = second_source.read_text()
-          for old, new, expected in (("isinff(", "isinf(", 1), ("isnanf(", "isnan(", 1)):
+          for old, new, expected in (("isinff(", "isinf(", 2), ("isnanf(", "isnan(", 2)):
               count = second_text.count(old)
               if count != expected:
                   raise SystemExit(f"Expected {expected} {old} call site(s) in x86run660f.c; found {count}")
@@ -81,7 +81,7 @@ jobs:
               raise SystemExit("Non-portable float math names remain in x86run660f.c")
           second_source.write_text(second_text)
 
-          print("Bionic compatibility adjustment applied: TERMUX declarations removed; all six isinf/isnan call sites adapted across x86run0f.c and x86run660f.c.")
+          print("Bionic compatibility adjustment applied: TERMUX declarations removed; all ten isinf/isnan call sites adapted across x86run0f.c and x86run660f.c.")
           PY
           grep -nE "isinf\(EX->f|isnan\(EX->f" build/box86/src/emu/x86run0f.c
 
