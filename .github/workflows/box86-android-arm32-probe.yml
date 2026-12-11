@@ -42,26 +42,32 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           source = Path("build/box86/src/emu/x86run0f.c")
           text = source.read_text()
-          declaration = "    extern int isinff(float);\\n"
-          if text.count(declaration) != 1:
-              raise SystemExit("Expected exactly one upstream isinff declaration")
-          text = text.replace(declaration, "")
-          old = "isinff("
-          count = text.count(old)
-          if count != 3:
-              raise SystemExit(
-                  f"Expected exactly three isinff() calls after declaration removal, found {count}"
-              )
-          text = text.replace(old, "isinf(")
-          if "isinff" in text:
-              raise SystemExit("A reference to isinff remains after compatibility patch")
+          termux_declarations = (
+              "#ifdef TERMUX\\n"
+              "    extern int isinff(float);\\n"
+              "    extern int isnanf(float);\\n"
+              "#endif"
+          )
+          if text.count(termux_declarations) != 1:
+              raise SystemExit("Expected exactly one upstream TERMUX math declaration block")
+          text = text.replace(termux_declarations, "", 1)
+
+          for old, new, expected in (("isinff(", "isinf(", 3), ("isnanf(", "isnan(", 3)):
+              count = text.count(old)
+              if count != expected:
+                  raise SystemExit(f"Expected {expected} {old} occurrences after removing TERMUX declarations; found {count}")
+              text = text.replace(old, new)
+
+          if "isinff" in text or "isnanf" in text:
+              raise SystemExit("Non-portable float math names remain after compatibility patch")
           source.write_text(text)
-          print("Removed the non-portable declaration and converted all three calls to isinf.")
+          print("Removed TERMUX-only declarations and mapped float checks to Bionic-compatible isinf/isnan.")
           PY
-          grep -n "isinf(EX->f" build/box86/src/emu/x86run0f.c
+          grep -nE "isinf\\(EX->f|isnan\\(EX->f" build/box86/src/emu/x86run0f.c
 
       - name: Set up Java 17 for Android SDK tools
         uses: actions/setup-java@v4
