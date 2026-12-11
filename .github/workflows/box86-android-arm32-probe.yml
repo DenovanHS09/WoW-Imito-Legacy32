@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build python3 file
 
-      - name: Apply Android Bionic math compatibility fix (isinf and isnan)
+      - name: Apply Android Bionic math compatibility fix (robust TERMUX block removal)
         shell: bash
         run: |
           set -euo pipefail
@@ -46,26 +46,29 @@ jobs:
 
           source = Path("build/box86/src/emu/x86run0f.c")
           text = source.read_text()
-          termux_declarations = (
-              "#ifdef TERMUX\\n"
-              "    extern int isinff(float);\\n"
-              "    extern int isnanf(float);\\n"
-              "#endif"
+
+          # Remove the exact conditional declarations, tolerating LF/CRLF and indentation.
+          pattern = (
+              r"(?m)^#ifdef TERMUX\\r?\\n"
+              r"[ \\t]*extern int isinff\\(float\\);\\r?\\n"
+              r"[ \\t]*extern int isnanf\\(float\\);\\r?\\n"
+              r"#endif[ \\t]*(?:\\r?\\n)?"
           )
-          if text.count(termux_declarations) != 1:
-              raise SystemExit("Expected exactly one upstream TERMUX math declaration block")
-          text = text.replace(termux_declarations, "", 1)
+          text, removed = re.subn(pattern, "", text, count=1)
+          if removed != 1:
+              raise SystemExit("Could not uniquely remove the upstream TERMUX math declaration block")
 
           for old, new, expected in (("isinff(", "isinf(", 3), ("isnanf(", "isnan(", 3)):
               count = text.count(old)
               if count != expected:
-                  raise SystemExit(f"Expected {expected} {old} occurrences after removing TERMUX declarations; found {count}")
+                  raise SystemExit(f"Expected {expected} {old} call sites after declaration removal; found {count}")
               text = text.replace(old, new)
 
           if "isinff" in text or "isnanf" in text:
               raise SystemExit("Non-portable float math names remain after compatibility patch")
+
           source.write_text(text)
-          print("Removed TERMUX-only declarations and mapped float checks to Bionic-compatible isinf/isnan.")
+          print("Bionic compatibility adjustment applied: TERMUX declarations removed; three isinf and three isnan calls.")
           PY
           grep -nE "isinf\\(EX->f|isnan\\(EX->f" build/box86/src/emu/x86run0f.c
 
