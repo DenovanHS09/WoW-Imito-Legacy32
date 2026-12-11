@@ -73,12 +73,20 @@ behavior. A new build must validate this adjustment.
 
 Execution 23 passed the recursive math adjustment and the guarded ELF
 constant fallback. Compilation then reached `wrappedlibc.c` and reported
-`posix_spawnp` as undeclared. The source includes `<spawn.h>`, but Android
-Bionic only provides that header and its POSIX spawn interfaces from API
-level 28. The probe's earlier API 26 setting was therefore too low. The
-workflow now targets API 28, which remains compatible with the confirmed
-Android 13/API 33 device. This raises the probe's minimum native API; it does
-not by itself prove runtime compatibility.
+`posix_spawnp` as undeclared because the probe targeted API 26. Android
+Bionic provides `<spawn.h>` and its POSIX spawn interfaces from API 28, so
+the workflow's native API target was raised to 28. This remains compatible
+with the confirmed Android 13/API 33 device.
+
+Execution 25 completed successfully. The resulting `box86` executable was
+audited as ELF32, little-endian, ARM, EABI5, dynamically linked with Android's
+`/system/bin/linker` interpreter. The workflow also confirmed the
+`armeabi-v7a` target and ARM dynarec build. The artifact contains the
+executable and build/audit reports.
+
+This is a successful cross-compilation and ELF audit only. Box86 has not yet
+been launched on the phone, and no x86 guest program, Wine i386, or WoW client
+has been tested.
 
 This workaround does not modify the upstream repository or commit a patch to
 the upstream source.
