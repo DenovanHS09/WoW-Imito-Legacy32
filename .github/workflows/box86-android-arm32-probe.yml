@@ -36,6 +36,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build python3 file
 
+      - name: Set up Java 17 for Android SDK tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Install Android NDK
         uses: android-actions/setup-android@v3
         with:
