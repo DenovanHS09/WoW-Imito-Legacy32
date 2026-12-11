@@ -43,22 +43,23 @@ ELF32 and ARM and uploads the executable plus build logs.
 
 The upstream revision used by this probe places both
 `extern int isinff(float)` and `extern int isnanf(float)` declarations inside
-a `TERMUX` conditional block, and uses each function at three call sites.
-Those Termux-specific declarations are not suitable for the Android NDK/Bionic
-target. The workflow now removes that exact conditional declaration block and
-maps the three `isinff()` calls to `isinf()` and the three `isnanf()` calls
-to `isnan()`. It checks the expected block and exact call counts before
-writing the CI-local source adjustment.
+a `TERMUX` conditional block in `x86run0f.c), and uses each function at three
+call sites there. The same unsupported math names also appear once each in
+`x86run660f.c`. These Termux-specific names are not suitable for the Android
+NDK/Bionic target. The workflow removes the exact conditional declaration
+block, maps all six `isinff()`/`isnanf()` call sites across both files to
+`isinf()`/`isnan()`, and validates the expected counts before writing the
+CI-local source adjustments.
 
-The previous attempt failed because the adaptation script encoded newline
-characters incorrectly in its matching pattern. The current workflow uses a
-multiline regular expression that accepts LF or CRLF line endings and checks
-that exactly one declaration block was removed. This was a failure in the
-probe's adaptation script, not a compiler result.
+Execution 13 confirmed that the declaration-block adjustment now passes and
+that NDK installation and CMake configuration succeed. Compilation then
+reached `x86run660f.c` and failed on its remaining `isnanf()` and
+`isinff()` calls. The workflow has now been extended to adapt those final two
+call sites as well. The next run must verify whether further Bionic
+incompatibilities remain.
 
 This workaround does not modify the upstream repository or commit a patch to
-the upstream source. The next build must verify whether additional Bionic
-incompatibilities remain.
+the upstream source.
 
 ## Interpretation
 
