@@ -36,6 +36,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build python3 file
 
+      - name: Apply Android Bionic math compatibility fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("build/box86/src/emu/x86run0f.c")
+          text = source.read_text()
+          old = "isinff("
+          count = text.count(old)
+          if count != 1:
+              raise SystemExit(
+                  f"Expected exactly one isinff() call in {source}, found {count}"
+              )
+          source.write_text(text.replace(old, "isinf("))
+          print("Applied Bionic compatibility shim: isinff(float) -> isinf(float).")
+          PY
+          grep -n "isinf(EX->f\[1\])" build/box86/src/emu/x86run0f.c
+
       - name: Set up Java 17 for Android SDK tools
         uses: actions/setup-java@v4
         with:
