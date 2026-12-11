@@ -43,21 +43,24 @@ ELF32 and ARM and uploads the executable plus build logs.
 
 The upstream revision used by this probe places both
 `extern int isinff(float)` and `extern int isnanf(float)` declarations inside
-a `TERMUX` conditional block in `x86run0f.c), and uses each function at three
-call sites there. The same unsupported math names each appear twice in
-`x86run660f.c`. These Termux-specific names are not suitable for the Android
-NDK/Bionic target. The workflow removes the exact conditional declaration
-block, maps all ten `isinff()`/`isnanf()` call sites across both files to
-`isinf()`/`isnan()`, and validates the expected counts before writing the
-CI-local source adjustments.
+a `TERMUX` conditional block in `x86run0f.c`. It also uses these
+Termux-specific math names in other interpreter source files, including
+`x86run660f.c` and `x86runf30f.c`. Android NDK/Bionic does not declare these
+names. The workflow removes the exact conditional declaration block, scans
+all C source and header files under upstream `src/`, maps every
+`isinff()`/`isnanf()` call to `isinf()`/`isnan()`, and fails if any such
+call remains. This is a CI-local compatibility adjustment; upstream source is
+checked out into the runner and is not modified in the user's repository.
 
-Execution 13 confirmed that the declaration-block adjustment now passes and
-that NDK installation and CMake configuration succeed. Compilation then
-reached `x86run660f.c` and failed on its remaining `isnanf()` and
-`isinff()` calls. The first extension used an incorrect expected count of one occurrence per
-function in `x86run660f.c`; the actual source contains two of each. That guard
-was corrected to the verified count. The next run must verify the complete
-adaptation and whether further Bionic incompatibilities remain.
+Execution 13 passed the compatibility step, NDK installation and CMake
+configuration, then exposed remaining calls in `x86run660f.c`. Execution 15
+failed because the first count guard expected one occurrence per function
+there, while the source contained two. Execution 17 then passed the
+compatibility step and reached compilation, which exposed another call in
+`x86runf30f.c`. The workflow was consequently changed from per-file fixed
+counts to a recursive source scan with a final no-remnants check. The next
+run must validate that broader adjustment and determine whether other
+Android/Bionic build issues remain.
 
 This workaround does not modify the upstream repository or commit a patch to
 the upstream source.
