@@ -1,0 +1,138 @@
+name: Box86 Android ARM32 Runtime APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/box86-android-arm32-runtime-apk
+    paths:
+      - '.github/workflows/box86-android-arm32-runtime-apk.yml'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'app/**'
+      - 'docs/BOX86-ANDROID-ARM32-RUNTIME.md'
+  pull_request:
+    paths:
+      - '.github/workflows/box86-android-arm32-runtime-apk.yml'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'app/**'
+      - 'docs/BOX86-ANDROID-ARM32-RUNTIME.md'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-runtime-probe:
+    name: Build and audit Android ARM32 runtime APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout runtime probe
+        uses: actions/checkout@v4
+
+      - name: Download successful Box86 ARM32 build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: box86-android-arm32-build-probe
+          repository: ${{ github.repository }}
+          run-id: 48716976626
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/box86-artifact
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          # sdkmanager can close the pipe after accepting all licenses.
+          # Keep the pipeline's exit status tied to sdkmanager, not to yes.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install ELF audit tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file binutils
+
+      - name: Package and audit Box86 executable
+        shell: bash
+        run: |
+          set +e
+          mkdir -p app/src/main/jniLibs/armeabi-v7a build/reports
+          echo "=== Artifact inspection ==="
+          ls -la build/box86-artifact
+          BOX86=app/src/main/jniLibs/armeabi-v7a/libbox86.so
+          test -s build/box86-artifact/box86-arm32
+          echo "artifact_test_exit=$?"
+          cp build/box86-artifact/box86-arm32 "$BOX86"
+          echo "copy_exit=$?"
+          ls -l "$BOX86"
+          echo "file command:"
+          command -v file
+          echo "file_lookup_exit=$?"
+          file "$BOX86"
+          echo "file_exit=$?"
+          echo "readelf command:"
+          command -v readelf
+          echo "readelf_lookup_exit=$?"
+          readelf --version
+          echo "readelf_version_exit=$?"
+          readelf -h "$BOX86" > build/reports/box86-elf-header.txt 2> build/reports/readelf-error.txt
+          READELF_STATUS=$?
+          echo "readelf_header_exit=$READELF_STATUS"
+          cat build/reports/box86-elf-header.txt
+          cat build/reports/readelf-error.txt
+          CLASS_OK=1
+          MACHINE_OK=1
+          grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt
+          CLASS_STATUS=$?
+          grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt
+          MACHINE_STATUS=$?
+          echo "elf32_check_exit=$CLASS_STATUS"
+          echo "arm_check_exit=$MACHINE_STATUS"
+          if [ "$READELF_STATUS" -ne 0 ] || [ "$CLASS_STATUS" -ne 0 ] || [ "$MACHINE_STATUS" -ne 0 ]; then
+            echo "::error::ELF audit failed; inspect the diagnostics above."
+            exit 1
+          fi
+          echo "Box86 ELF32 ARM audit passed."
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build diagnostic APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Audit APK contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | tee build/reports/apk-contents.txt
+          grep -q 'lib/armeabi-v7a/libbox86.so' build/reports/apk-contents.txt
+          cp "$APK" build/reports/box86-arm32-runtime-probe.apk
+
+      - name: Upload installable diagnostic APK and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: box86-android-arm32-runtime-apk
+          path: build/reports/
+          if-no-files-found: error
+          compression-level: 6
