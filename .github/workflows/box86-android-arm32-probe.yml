@@ -91,14 +91,14 @@ jobs:
           dump_text = elf_dump.read_text()
           elf_include = "#include <elf.h>"
           fallback = (
-              "#ifndef SHT_CHECKSUM\\n"
-              "#define SHT_CHECKSUM 0x6ffffff8\\n"
+              "#ifndef SHT_CHECKSUM\n"
+              "#define SHT_CHECKSUM 0x6ffffff8\n"
               "#endif"
           )
           if "SHT_CHECKSUM" not in dump_text.split(elf_include, 1)[0]:
               if dump_text.count(elf_include) != 1:
                   raise SystemExit("Could not locate the unique elf.h include in elfload_dump.c")
-              dump_text = dump_text.replace(elf_include, elf_include + "\\n\\n" + fallback, 1)
+              dump_text = dump_text.replace(elf_include, elf_include + "\n\n" + fallback, 1)
               elf_dump.write_text(dump_text)
 
           print(f"Bionic math compatibility applied across {len(changed_files)} source files: {totals}; guarded ELF SHT_CHECKSUM fallback applied.")
