@@ -71,10 +71,18 @@ jobs:
           mkdir -p app/src/main/jniLibs/armeabi-v7a build/reports
           test -s build/box86-artifact/box86-arm32
           cp build/box86-artifact/box86-arm32 app/src/main/jniLibs/armeabi-v7a/libbox86.so
-          file app/src/main/jniLibs/armeabi-v7a/libbox86.so | tee build/reports/box86-file.txt
-          readelf -h app/src/main/jniLibs/armeabi-v7a/libbox86.so | tee build/reports/box86-elf-header.txt
-          grep -q 'Class:.*ELF32' build/reports/box86-elf-header.txt
-          grep -q 'Machine:.*ARM' build/reports/box86-elf-header.txt
+          BOX86=app/src/main/jniLibs/armeabi-v7a/libbox86.so
+          file "$BOX86" | tee build/reports/box86-file.txt
+          readelf -h "$BOX86" > build/reports/box86-elf-header.txt
+          cat build/reports/box86-elf-header.txt
+          if ! grep -Eq 'Class:[[:space:]]+ELF32([[:space:]]|$)' build/reports/box86-elf-header.txt; then
+            echo "::error::Box86 artifact is not ELF32; see build/reports/box86-elf-header.txt"
+            exit 1
+          fi
+          if ! grep -Eq 'Machine:[[:space:]]+ARM([[:space:]]|$)' build/reports/box86-elf-header.txt; then
+            echo "::error::Box86 artifact is not for 32-bit ARM; see build/reports/box86-elf-header.txt"
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
