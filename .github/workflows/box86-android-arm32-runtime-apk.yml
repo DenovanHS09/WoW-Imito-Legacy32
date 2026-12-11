@@ -2,6 +2,15 @@ name: Box86 Android ARM32 Runtime APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/box86-android-arm32-runtime-apk
+    paths:
+      - '.github/workflows/box86-android-arm32-runtime-apk.yml'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'app/**'
+      - 'docs/BOX86-ANDROID-ARM32-RUNTIME.md'
   pull_request:
     paths:
       - '.github/workflows/box86-android-arm32-runtime-apk.yml'
