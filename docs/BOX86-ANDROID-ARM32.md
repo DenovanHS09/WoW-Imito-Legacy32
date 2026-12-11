@@ -31,7 +31,7 @@ upstream Box86 `master` branch and attempts a release build using:
 
 - Android NDK `27.2.12479018`;
 - ABI `armeabi-v7a`;
-- Android API `26`;
+- Android API `28`;
 - Android mode enabled;
 - ARM dynamic recompiler enabled;
 - two parallel build jobs to limit CI memory use.
@@ -70,6 +70,15 @@ switch. The workflow now supplies a guarded fallback definition
 (`0x6ffffff8`) only when the platform headers do not define it; this matches
 the ELF constant documented by glibc and is not a change to ELF loading
 behavior. A new build must validate this adjustment.
+
+Execution 23 passed the recursive math adjustment and the guarded ELF
+constant fallback. Compilation then reached `wrappedlibc.c` and reported
+`posix_spawnp` as undeclared. The source includes `<spawn.h>`, but Android
+Bionic only provides that header and its POSIX spawn interfaces from API
+level 28. The probe's earlier API 26 setting was therefore too low. The
+workflow now targets API 28, which remains compatible with the confirmed
+Android 13/API 33 device. This raises the probe's minimum native API; it does
+not by itself prove runtime compatibility.
 
 This workaround does not modify the upstream repository or commit a patch to
 the upstream source.
