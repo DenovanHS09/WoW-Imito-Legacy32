@@ -18,6 +18,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging true
+            keepDebugSymbols += ["**/libbox86.so"]
         }
     }
 }
