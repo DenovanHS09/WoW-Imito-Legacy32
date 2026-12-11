@@ -50,10 +50,10 @@ jobs:
 
           # Remove the exact Termux-only declarations, accepting LF and CRLF.
           pattern = (
-              r"(?m)^#ifdef TERMUX\\r?\\n"
-              r"[ \\t]*extern int isinff\\(float\\);\\r?\\n"
-              r"[ \\t]*extern int isnanf\\(float\\);\\r?\\n"
-              r"#endif[ \\t]*(?:\\r?\\n)?"
+              r"(?m)^#ifdef TERMUX\r?\n"
+              r"[ \t]*extern int isinff\(float\);\r?\n"
+              r"[ \t]*extern int isnanf\(float\);\r?\n"
+              r"#endif[ \t]*(?:\r?\n)?"
           )
           text, removed = re.subn(pattern, "", text, count=1)
           if removed != 1:
@@ -68,7 +68,7 @@ jobs:
               content = path.read_text()
               original = content
               for old, new in (("isinff", "isinf"), ("isnanf", "isnan")):
-                  content, count = re.subn(r"\\b" + old + r"(?=\\s*\\()", new, content)
+                  content, count = re.subn(r"\b" + old + r"(?=\s*\()", new, content)
                   totals[old] += count
               if content != original:
                   path.write_text(content)
@@ -80,7 +80,7 @@ jobs:
           for path in source_root.rglob("*"):
               if path.is_file() and path.suffix in {".c", ".h"}:
                   content = path.read_text()
-                  if re.search(r"\\b(?:isinff|isnanf)\\s*\\(", content):
+                  if re.search(r"\b(?:isinff|isnanf)\s*\(", content):
                       remaining.append(str(path))
           if remaining:
               raise SystemExit(f"Non-portable float math calls remain in: {remaining}")
