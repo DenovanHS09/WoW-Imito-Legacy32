@@ -39,6 +39,20 @@ upstream Box86 `master` branch and attempts a release build using:
 If compilation succeeds, the workflow checks the output ELF header for
 ELF32 and ARM and uploads the executable plus build logs.
 
+## Android Bionic compatibility adjustment
+
+The first compile attempt reached Box86 source compilation and exposed a
+Bionic portability issue: upstream `src/emu/x86run0f.c` calls `isinff()`,
+which is not declared by the Android NDK math headers used in this probe.
+The workflow applies a narrowly scoped, CI-local source substitution from
+`isinff(float)` to `isinf(float)` and asserts that exactly one occurrence
+is changed. The generic `isinf` interface accepts the float argument through
+the standard arithmetic conversion and preserves the infinity check.
+
+This is a probe workaround only: it does not modify the upstream repository
+or commit a patch to the vendored source. The next build must verify whether
+additional Bionic incompatibilities remain.
+
 ## Interpretation
 
 A green workflow proves only that the selected upstream revision compiled
