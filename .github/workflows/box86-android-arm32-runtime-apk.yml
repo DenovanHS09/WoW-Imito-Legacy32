@@ -57,7 +57,11 @@ jobs:
             SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
           fi
           test -x "$SDKMANAGER"
+          # sdkmanager can close the pipe after accepting all licenses.
+          # Keep the pipeline's exit status tied to sdkmanager, not to yes.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses
+          set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Package and audit Box86 executable
