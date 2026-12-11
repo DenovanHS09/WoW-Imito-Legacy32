@@ -1,0 +1,119 @@
+name: Box86 Android ARM32 Build Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/box86-android-arm32-probe
+    paths:
+      - '.github/workflows/box86-android-arm32-probe.yml'
+      - 'docs/BOX86-ANDROID-ARM32.md'
+
+permissions:
+  contents: read
+
+jobs:
+  build-box86:
+    name: Build Box86 for armeabi-v7a
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Legacy32 probe
+        uses: actions/checkout@v4
+        with:
+          ref: work/box86-android-arm32-probe
+
+      - name: Checkout upstream Box86
+        uses: actions/checkout@v4
+        with:
+          repository: ptitSeb/box86
+          ref: master
+          path: build/box86
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build python3 file
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+
+      - name: Configure Box86 for Android ARM32
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          mkdir -p build/reports
+
+          {
+            echo "=== BOX86 SOURCE REVISION ==="
+            git -C build/box86 rev-parse HEAD
+            echo
+            echo "=== NDK ==="
+            "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+            echo
+            echo "=== CMAKE CONFIGURE ==="
+          } | tee build/reports/box86-build.log
+
+          cmake -S build/box86 -B build/box86-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=armeabi-v7a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_ARM_NEON=TRUE \
+            -DANDROID=ON \
+            -DARM_DYNAREC=ON \
+            -DNO_CONF_INSTALL=ON \
+            -DNO_LIB_INSTALL=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            2>&1 | tee -a build/reports/box86-build.log
+
+      - name: Compile Box86
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build/box86-build --parallel 2 \
+            2>&1 | tee -a build/reports/box86-build.log
+
+      - name: Audit Box86 ELF output
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          BOX86="$(find build/box86-build -maxdepth 3 -type f -name box86 -perm -u+x | head -n 1)"
+
+          test -n "$BOX86"
+          mkdir -p build/reports
+
+          file "$BOX86" | tee build/reports/box86-file.txt
+          "$READELF" -h "$BOX86" | tee build/reports/box86-elf-header.txt
+          "$READELF" -d "$BOX86" | tee build/reports/box86-dynamic.txt
+
+          grep -q 'Class:.*ELF32' build/reports/box86-elf-header.txt
+          grep -q 'Machine:.*ARM' build/reports/box86-elf-header.txt
+
+          {
+            echo "Result: Box86 executable built for 32-bit ARM."
+            echo "ABI target: armeabi-v7a"
+            echo "Android API: 26"
+            echo "Dynarec: enabled"
+            echo "Runtime execution on Android: NOT tested by this workflow."
+          } | tee build/reports/summary.txt
+
+          cp "$BOX86" build/reports/box86-arm32
+
+      - name: Upload Box86 build probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: box86-android-arm32-build-probe
+          path: |
+            build/reports/
+            build/box86-build/build.ninja
+          if-no-files-found: warn
+          compression-level: 6
