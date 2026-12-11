@@ -50,10 +50,11 @@ maps the three `isinff()` calls to `isinf()` and the three `isnanf()` calls
 to `isnan()`. It checks the expected block and exact call counts before
 writing the CI-local source adjustment.
 
-The previous attempt failed because its check expected a standalone
-`isinff` declaration, while the current upstream source groups both
-declarations under `#ifdef TERMUX`. This was a failure in the probe's
-adaptation script, not a compiler result.
+The previous attempt failed because the adaptation script encoded newline
+characters incorrectly in its matching pattern. The current workflow uses a
+multiline regular expression that accepts LF or CRLF line endings and checks
+that exactly one declaration block was removed. This was a failure in the
+probe's adaptation script, not a compiler result.
 
 This workaround does not modify the upstream repository or commit a patch to
 the upstream source. The next build must verify whether additional Bionic
