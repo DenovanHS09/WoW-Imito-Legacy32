@@ -62,6 +62,15 @@ counts to a recursive source scan with a final no-remnants check. The next
 run must validate that broader adjustment and determine whether other
 Android/Bionic build issues remain.
 
+Execution 20 passed the recursive math compatibility adjustment, NDK
+installation and CMake configuration. Compilation then stopped in
+`src/elfs/elfload_dump.c` because the Android NDK's `elf.h` does not expose
+`SHT_CHECKSUM`. Box86 uses that constant only in its section-name diagnostic
+switch. The workflow now supplies a guarded fallback definition
+(`0x6ffffff8`) only when the platform headers do not define it; this matches
+the ELF constant documented by glibc and is not a change to ELF loading
+behavior. A new build must validate this adjustment.
+
 This workaround does not modify the upstream repository or commit a patch to
 the upstream source.
 
