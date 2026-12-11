@@ -137,7 +137,7 @@ jobs:
           cmake -S build/box86 -B build/box86-build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=armeabi-v7a \
-            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_PLATFORM=android-28 \
             -DANDROID_ARM_NEON=TRUE \
             -DANDROID=ON \
             -DARM_DYNAREC=ON \
@@ -175,7 +175,7 @@ jobs:
           {
             echo "Result: Box86 executable built for 32-bit ARM."
             echo "ABI target: armeabi-v7a"
-            echo "Android API: 26"
+            echo "Android API: 28"
             echo "Dynarec: enabled"
             echo "Runtime execution on Android: NOT tested by this workflow."
           } | tee build/reports/summary.txt
